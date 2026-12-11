@@ -5,9 +5,9 @@ if [ "$1" == "emscripten" ]; then
 	echo build: emscripten
 	pwd="$(pwd)" && cd .. && $EMSCRIPTEN_PROTOBUF_EXE --cpp_out=client proto/rocktree.proto && cd "$pwd"
 	# all objects must agree on -pthread (shared memory) or the link fails
-	cd crn && emcc -std=c++14 -pthread -c crn.cc -w && cd ..
+	cd crn && em++ -std=c++14 -pthread -c crn.cc -w && cd ..
 
-	emcc -Iinclude main.cpp -O2 -std=c++14 -I. -I./eigen/ -pthread \
+	em++ -Iinclude main.cpp -O2 -std=c++14 -I. -I./eigen/ -pthread \
 		-I$EMSCRIPTEN_PROTOBUF_SRC $EMSCRIPTEN_PROTOBUF_LIB crn/crn.o \
 		-s USE_SDL=2 -s FETCH=1 -s INITIAL_MEMORY=1073741824 -s PTHREAD_POOL_SIZE=4 \
 		-o main.html
