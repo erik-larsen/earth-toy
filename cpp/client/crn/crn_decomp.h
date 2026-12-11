@@ -380,7 +380,7 @@ namespace crnd
 	#ifdef __APPLE__
 	typedef uint64_t ptr_bits;
 	#else
-   typedef uint32 ptr_bits;
+   typedef size_t ptr_bits; // pointer-sized (was uint32: breaks 64-bit Linux)
    #endif
 #endif
 

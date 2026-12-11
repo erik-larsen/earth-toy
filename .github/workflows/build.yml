@@ -59,7 +59,7 @@ jobs:
       - name: Build client (native)
         working-directory: cpp/client
         run: |
-          protoc --version
+          "$PROTOBUF_PREFIX/bin/protoc" --version
           ./rebuild.sh native
 
       - name: Upload binary
