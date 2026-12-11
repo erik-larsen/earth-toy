@@ -50,8 +50,15 @@ case "${1:-native}" in
 		echo "built ./main — run it from this directory"
 		;;
 	wasm|emscripten)
-		# skip if emsdk is already on PATH (e.g. CI); else use EMSDK_DIR
-		command -v em++ >/dev/null || EMSDK_QUIET=1 source "${EMSDK_DIR:-$HOME/Github/emsdk}/emsdk_env.sh"
+		# use the local emsdk checkout as before (override with EMSDK_DIR);
+		# where there is none (e.g. CI), fall back to an em++ already on PATH
+		EMSDK_ENV="${EMSDK_DIR:-$HOME/Github/emsdk}/emsdk_env.sh"
+		if [ -f "$EMSDK_ENV" ]; then
+			EMSDK_QUIET=1 source "$EMSDK_ENV"
+		elif ! command -v em++ >/dev/null; then
+			echo "rebuild.sh: no emsdk at $EMSDK_ENV and no em++ on PATH" >&2
+			exit 1
+		fi
 		bootstrap_protobuf_wasm
 		./build.sh emscripten
 		echo "built main.html — serve with: ./rebuild.sh serve"
