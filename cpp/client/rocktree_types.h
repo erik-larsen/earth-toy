@@ -15,7 +15,7 @@ struct rocktree_t {
 	struct node_t {
 		NodeDataRequest request;
 		bool can_have_data;
-		std::atomic<dl_state> dl_state;
+		std::atomic< ::dl_state> dl_state;
 		bulk_t* parent;
 
 		void setNotDownloadedYet() {
@@ -54,7 +54,7 @@ struct rocktree_t {
 			Vector2f uv_scale;
 			
 			std::vector<uint8_t> texture;
-			texture_format texture_format;
+			rocktree_t::texture_format texture_format;
 			int texture_width;
 			int texture_height;
 
@@ -68,7 +68,7 @@ struct rocktree_t {
 	
 	struct bulk_t {
 		BulkMetadataRequest request;
-		std::atomic<dl_state> dl_state;
+		std::atomic< ::dl_state> dl_state;
 		bulk_t* parent;
 
 		void setNotDownloadedYet() {
