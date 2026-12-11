@@ -1,0 +1,136 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # protobuf is pinned to 3.21.12 (last pre-abseil release); protoc and the
+  # runtime library must come from the same version
+  PB_VER: 3.21.12
+  PB_TAG: "21.12"
+
+jobs:
+  # ---- Native C++ client: Linux, macOS ----
+  # (Windows is not supported: crn/crn_decomp.h relies on glibc-isms)
+  native:
+    name: native (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Ubuntu 24.04 ships protobuf 3.21.12 (library + protoc from the same source)
+      - name: Install deps (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsdl2-dev libgl-dev \
+            libprotobuf-dev protobuf-compiler
+          echo "PROTOBUF_PREFIX=/usr" >> "$GITHUB_ENV"
+
+      # Homebrew's protobuf@21 is disabled, so build 3.21.12 from source (cached)
+      - name: Install deps (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install sdl2 glew pkg-config
+          echo "PROTOBUF_PREFIX=$HOME/protobuf-$PB_VER" >> "$GITHUB_ENV"
+
+      - name: Cache protobuf (macOS)
+        if: runner.os == 'macOS'
+        id: pb-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/protobuf-${{ env.PB_VER }}
+          key: protobuf-${{ env.PB_VER }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Build protobuf (macOS)
+        if: runner.os == 'macOS' && steps.pb-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://github.com/protocolbuffers/protobuf/releases/download/v$PB_TAG/protobuf-cpp-$PB_VER.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/protobuf-$PB_VER"
+          ./configure --prefix="$PROTOBUF_PREFIX" --disable-shared --disable-maintainer-mode
+          make -j"$(sysctl -n hw.ncpu)" install
+
+      - name: Build client (native)
+        working-directory: cpp/client
+        run: |
+          protoc --version
+          ./rebuild.sh native
+
+      - name: Upload binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: client-${{ matrix.os }}
+          path: cpp/client/main
+
+  # ---- C++ client as WebAssembly via Emscripten ----
+  web:
+    name: web (emscripten)
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VER: 7.0.5
+      PROTOBUF_PREFIX: /usr   # host protoc 3.21.12 from apt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install host protoc
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
+        with:
+          version: ${{ env.EMSDK_VER }}
+
+      # rebuild.sh bootstraps a wasm libprotobuf.a into cpp/vendor (cached here)
+      - name: Cache wasm protobuf
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cpp/vendor/protobuf-${{ env.PB_VER }}
+          key: protobuf-${{ env.PB_VER }}-wasm-emsdk-${{ env.EMSDK_VER }}
+
+      - name: Build client (wasm)
+        working-directory: cpp/client
+        run: |
+          protoc --version
+          ./rebuild.sh wasm
+
+      - name: Upload web build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: client-web
+          path: |
+            cpp/client/main.html
+            cpp/client/main.js
+            cpp/client/main.wasm
+
+  # ---- JavaScript viewer (vite) ----
+  node:
+    name: node (vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload dist
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-dist
+          path: node/dist

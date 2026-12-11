@@ -6,4 +6,4 @@
 VENDOR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../vendor" && pwd)"
 EMSCRIPTEN_PROTOBUF_SRC="$VENDOR/protobuf-3.21.12/src"
 EMSCRIPTEN_PROTOBUF_LIB="$VENDOR/protobuf-3.21.12/src/.libs/libprotobuf.a"
-EMSCRIPTEN_PROTOBUF_EXE="/opt/homebrew/opt/protobuf@21/bin/protoc"
+EMSCRIPTEN_PROTOBUF_EXE="${PROTOBUF_PREFIX:-/opt/homebrew/opt/protobuf@21}/bin/protoc"

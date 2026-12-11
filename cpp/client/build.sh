@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 if [ "$1" == "emscripten" ]; then
 	source config_emscripten.sh

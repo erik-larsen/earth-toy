@@ -11,8 +11,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export PATH="/opt/homebrew/opt/protobuf@21/bin:$PATH"
-export PKG_CONFIG_PATH="/opt/homebrew/opt/protobuf@21/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+# protobuf 3.21.12 install prefix (override for non-Homebrew setups, e.g. CI)
+export PROTOBUF_PREFIX="${PROTOBUF_PREFIX:-/opt/homebrew/opt/protobuf@21}"
+if [ -d "$PROTOBUF_PREFIX" ]; then
+	export PATH="$PROTOBUF_PREFIX/bin:$PATH"
+	export PKG_CONFIG_PATH="$PROTOBUF_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+fi
 
 PB_VER="3.21.12"       # library version (in the tarball name)
 PB_TAG="21.12"         # matching git release tag (protobuf dropped the "3." prefix)
@@ -36,7 +40,7 @@ bootstrap_protobuf_wasm() {
 	( cd "$PB_DIR" \
 		&& emconfigure ./configure --disable-shared --disable-maintainer-mode \
 			--host=wasm32-unknown-emscripten >/dev/null \
-		&& emmake make -j"$(sysctl -n hw.ncpu)" -C src libprotobuf.la >/dev/null )
+		&& emmake make -j"$(getconf _NPROCESSORS_ONLN)" -C src libprotobuf.la >/dev/null )
 	echo "wasm protobuf built: $PB_LIB"
 }
 
@@ -46,7 +50,8 @@ case "${1:-native}" in
 		echo "built ./main — run it from this directory"
 		;;
 	wasm|emscripten)
-		EMSDK_QUIET=1 source ~/Github/emsdk/emsdk_env.sh
+		# skip if emsdk is already on PATH (e.g. CI); else use EMSDK_DIR
+		command -v em++ >/dev/null || EMSDK_QUIET=1 source "${EMSDK_DIR:-$HOME/Github/emsdk}/emsdk_env.sh"
 		bootstrap_protobuf_wasm
 		./build.sh emscripten
 		echo "built main.html — serve with: ./rebuild.sh serve"
